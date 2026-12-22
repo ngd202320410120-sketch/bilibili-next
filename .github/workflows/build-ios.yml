@@ -1,6 +1,9 @@
 name: Build custom iOS IPA
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/build-ios.yml']
 permissions:
   contents: read
 jobs:
@@ -46,7 +49,10 @@ jobs:
       - name: Package IPA
         run: |
           mkdir -p "$GITHUB_WORKSPACE/output"
-          OUTPUT_DIR="$GITHUB_WORKSPACE/output" zsh Scripts/package-ios.sh
+          if ! OUTPUT_DIR="$GITHUB_WORKSPACE/output" zsh Scripts/package-ios.sh; then
+            grep -n -C 3 'error:' .build/ios-package.*/archive.log || true
+            exit 1
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: Bilibili-NEXT-custom-IPA

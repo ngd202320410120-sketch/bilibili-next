@@ -1,6 +1,9 @@
 name: Build custom iOS IPA
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/build-ios.yml']
 permissions:
   contents: read
 jobs:
@@ -9,9 +12,28 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
         with:
-          submodules: recursive
+          persist-credentials: false
+          path: checkout
+      - name: Use exact commit archive if checkout fails
+        if: steps.checkout.outcome != 'success'
+        timeout-minutes: 4
+        run: |
+          curl -fsSL --retry 2 --max-time 60 "https://codeload.github.com/$GITHUB_REPOSITORY/tar.gz/$GITHUB_SHA" -o "$RUNNER_TEMP/source.tar.gz"
+          mkdir archived
+          tar -xzf "$RUNNER_TEMP/source.tar.gz" --strip-components=1 -C archived
+      - name: Select source
+        run: |
+          if [[ "${{ steps.checkout.outcome }}" == success ]]; then
+            ln -s checkout source
+          else
+            ln -s archived source
+          fi
       - name: Select Xcode and check iOS SDK
+        working-directory: source
         shell: bash
         run: |
           set -euo pipefail
@@ -44,6 +66,7 @@ jobs:
           PY
           fi
       - name: Package IPA
+        working-directory: source
         run: |
           mkdir -p "$GITHUB_WORKSPACE/output"
           if ! OUTPUT_DIR="$GITHUB_WORKSPACE/output" zsh Scripts/package-ios.sh; then

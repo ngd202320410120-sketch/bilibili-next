@@ -1,6 +1,9 @@
 name: Build custom iOS IPA
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/build-ios.yml']
 permissions:
   contents: read
 jobs:
@@ -11,8 +14,38 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
-      - name: Show Xcode version
-        run: xcodebuild -version
+      - name: Select Xcode and check iOS SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          for app in /Applications/Xcode_27*.app; do
+            [[ -d "$app/Contents/Developer" ]] || continue
+            export DEVELOPER_DIR="$app/Contents/Developer"
+            echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+            break
+          done
+          xcodebuild -version
+          sdk=$(xcrun --sdk iphoneos --show-sdk-version)
+          echo "iOS SDK $sdk"
+          if (( ${sdk%%.*} < 27 )); then
+            echo "::warning::Building without the iOS 27 loudness normalization tap"
+            python3 - <<'PY'
+          from pathlib import Path
+          path = Path("Vendor/BiliKitCore/Sources/BiliPlayback/Audio/LoudnessProcessingTap.swift")
+          source = path.read_text()
+          # The controller already skips installation when make() returns nil.
+          start = source.index("    static func make(initialGain: Float)")
+          end = source.index("    func setTargetGain(", start)
+          tap = source[start:end]
+          if "MTAudioProcessingTapCreateWithPreferredFormat" not in tap or "AVAudioMixInputParametersTrackID" not in tap:
+              raise SystemExit("Review SDK compatibility for the updated tap implementation")
+          fallback = """    static func make(initialGain: Float) -> LoudnessProcessingTap? { nil }
+              func makeAudioMix() -> AVAudioMix { AVMutableAudioMix() }
+
+          """
+          path.write_text(source[:start] + fallback + source[end:])
+          PY
+          fi
       - name: Package IPA
         run: |
           mkdir -p "$GITHUB_WORKSPACE/output"

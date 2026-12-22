@@ -12,22 +12,7 @@ private actor MobileAudioSession {
   func activate() async throws {
     let audio = AVAudioSession.sharedInstance()
     try audio.setCategory(.playback, mode: .moviePlayback)
-    if #available(iOS 27, *) {
-      try await withCheckedThrowingContinuation {
-        (continuation: CheckedContinuation<Void, Error>) in
-        audio.activate(options: []) { active, error in
-          if let error {
-            continuation.resume(throwing: error)
-          } else if active {
-            continuation.resume()
-          } else {
-            continuation.resume(throwing: BiliError(text: "音频输出未能激活"))
-          }
-        }
-      }
-    } else {
-      try audio.setActive(true)
-    }
+    try audio.setActive(true)
   }
 }
 

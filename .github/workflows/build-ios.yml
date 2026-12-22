@@ -1,9 +1,6 @@
 name: Build custom iOS IPA
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/build-ios.yml']
 permissions:
   contents: read
 jobs:

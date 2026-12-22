@@ -401,6 +401,11 @@ private struct BrowseNavigationTitle: ViewModifier {
 }
 struct MobileRoot: View {
   @Bindable var store: Store
+
+  init(store: Store) {
+    self.store = store
+  }
+
   @State private var windowSize = CGSize.zero
   @State private var selectedTab = BrowsePreferences().resolvedStart.phoneTab
   @State private var initialLibraryPage: StartPage? = BrowsePreferences().resolvedStart.isLibrary ? BrowsePreferences().resolvedStart : nil

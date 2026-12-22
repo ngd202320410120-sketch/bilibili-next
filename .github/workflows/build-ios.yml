@@ -1,0 +1,24 @@
+name: Build custom iOS IPA
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Show Xcode version
+        run: xcodebuild -version
+      - name: Package IPA
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/output"
+          OUTPUT_DIR="$GITHUB_WORKSPACE/output" zsh Scripts/package-ios.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Bilibili-NEXT-custom-IPA
+          path: output/*.ipa
+          if-no-files-found: error

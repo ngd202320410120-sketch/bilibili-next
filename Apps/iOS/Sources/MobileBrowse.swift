@@ -32,6 +32,34 @@ struct Thumbnail: View {
     }
   }
 }
+private struct FocusVideoCard: View {
+  let video: Video
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  var body: some View {
+    GeometryReader { proxy in
+      let frame = proxy.frame(in: .scrollView(axis: .vertical))
+      let height = proxy.bounds(of: .scrollView(axis: .vertical))?.height ?? 600
+      let distance = min(1, abs(frame.midY - height / 2) / max(1, height / 2))
+      let focus = reduceMotion ? 1 : max(0, 1 - distance * 1.5)
+      Thumbnail(url: video.cover)
+        .overlay(alignment: .bottom) {
+          VStack(alignment: .leading, spacing: 4) {
+            Text(video.title).font(.system(size: 13, weight: .medium)).lineLimit(2)
+            HStack {
+              Label(compactCount(video.views), systemImage: "play.fill")
+              Spacer()
+              Text(clock(Double(video.duration))).monospacedDigit()
+            }.font(.system(size: 11))
+          }.foregroundStyle(.white).padding(9)
+            .background(LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .top, endPoint: .bottom))
+            .opacity(min(1, max(0, (focus - 0.45) * 3)))
+        }
+        .clipShape(.rect(cornerRadius: 18))
+        .scaleEffect(0.76 + 0.24 * focus)
+    }.aspectRatio(1.12, contentMode: .fit)
+      .accessibilityLabel(video.title)
+  }
+}
 struct MobileVideoCard: View {
   let video: Video
   @ScaledMetric(relativeTo: .subheadline) private var titleHeight = 38
@@ -130,6 +158,7 @@ struct MobileVideoGrid: View {
   let videos: [Video]
   @Bindable var store: Store
   var onRecommendationFeedback: ((Video, Int) -> Void)? = nil
+  var focusCards = false
   @Environment(\.dynamicTypeSize) private var textSize
   @Environment(\.horizontalSizeClass) private var sizeClass
   @AppStorage("mobileHomeColumns") private var homeColumns = 0
@@ -147,7 +176,8 @@ struct MobileVideoGrid: View {
         Button {
           store.open(video.bvid)
         } label: {
-          MobileVideoCard(video: video)
+          if focusCards { FocusVideoCard(video: video) }
+          else { MobileVideoCard(video: video) }
         }.buttonStyle(InterfacePressStyle())
           .accessibilityIdentifier("video-card-" + video.bvid)
           .contextMenu {
@@ -188,6 +218,7 @@ struct MobileVideoList: View {
   let title: String
   var refreshOnReturn: Bool
   var showsNavigationTitle: Bool
+  var focusCards: Bool
   @Bindable var store: Store
   let loader: @MainActor (Int) async throws -> [Video]
   @State private var model: VideoListModel
@@ -195,12 +226,13 @@ struct MobileVideoList: View {
   @AppStorage("recommendationBlockedKeywords") private var blockedKeywords = ""
   init(
     title: String, store: Store, model: VideoListModel? = nil, refreshOnReturn: Bool = false,
-    showsNavigationTitle: Bool = true,
+    showsNavigationTitle: Bool = true, focusCards: Bool = false,
     loader: @escaping @MainActor (Int) async throws -> [Video]
   ) {
     self.title = title
     self.refreshOnReturn = refreshOnReturn
     self.showsNavigationTitle = showsNavigationTitle
+    self.focusCards = focusCards
     self.store = store
     self.loader = loader
     _model = State(initialValue: model ?? VideoListModel())
@@ -211,7 +243,7 @@ struct MobileVideoList: View {
         MobileVideoGrid(videos: refreshOnReturn ? model.items.excludingRecommendationKeywords(blockedKeywords) : model.items, store: store,
           onRecommendationFeedback: refreshOnReturn ? { video, reason in
             Task { await recommendationFeedback(video, reason: reason) }
-          } : nil)
+          } : nil, focusCards: focusCards)
         if model.loading { ProgressView("正在加载").padding() }
         if let error = model.error {
           MobileError(text: error) {
@@ -544,8 +576,14 @@ struct MobileHome: View {
               Label("搜索视频、用户或 BV 号", systemImage: "magnifyingglass")
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .padding(.horizontal, 14)
-                .background(.quaternary, in: .capsule)
+                .glassEffect(.regular, in: .capsule)
             }.buttonStyle(.plain).accessibilityLabel("搜索").accessibilityIdentifier("home-search")
+            Button {
+              Task { await feed.load(reset: true) { try await homeVideos(page: $0, tab: tab, region: region) } }
+            } label: {
+              Image(systemName: "arrow.clockwise").frame(width: 44, height: 44)
+            }.buttonStyle(.plain).glassEffect(.regular, in: .circle)
+              .disabled(feed.loading).accessibilityLabel("刷新列表")
             if CatalogKind.allCases.contains(where: { navigation.preferences.allows($0.page) }) {
               Menu {
                 ForEach(CatalogKind.allCases.filter { navigation.preferences.allows($0.page) }) { kind in
@@ -577,7 +615,7 @@ struct MobileHome: View {
         MobileVideoList(
           title: tab == 0 ? "推荐" : tab == 1 ? "热门" : "分区", store: store,
           model: feed,
-          refreshOnReturn: tab == 0, showsNavigationTitle: false
+          refreshOnReturn: tab == 0, showsNavigationTitle: false, focusCards: destination == nil && UIDevice.current.userInterfaceIdiom == .phone
         ) { page in
           try await homeVideos(page: page, tab: tab, region: region)
         }.id("\(tab):\(region):\(store.account?.mid ?? 0)").interfaceTransition()
@@ -585,7 +623,7 @@ struct MobileHome: View {
         .interfaceAnimation(tab).interfaceAnimation(region)
     }.navigationTitle(destination == nil ? "Bilibili NEXT" : title)
     .navigationBarTitleDisplayMode(.inline)
-    .toolbar(destination == nil ? .automatic : .hidden, for: .navigationBar)
+    .toolbar(.hidden, for: .navigationBar)
     .onChange(of: store.account?.mid) { _, _ in store.homeFeeds = MobileHomeFeeds() }
     .onChange(of: navigation.preferences) { normalizeTab() }
     .onChange(of: self.tab) { old, value in

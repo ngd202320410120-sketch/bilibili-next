@@ -307,6 +307,11 @@ struct MobileLogin: View {
 struct MobileAccount: View {
   @Bindable var store: Store
   private var navigation = NavigationCustomization()
+
+  init(store: Store) {
+    self.store = store
+  }
+
   var body: some View {
     List {
       Section {
@@ -374,6 +379,11 @@ struct MobileLibrary: View {
 struct MobileLibraryLinks: View {
   @Bindable var store: Store
   private var navigation = NavigationCustomization()
+
+  init(store: Store) {
+    self.store = store
+  }
+
   var body: some View {
     ForEach(navigation.preferences.visible.filter(\.isLibrary)) { page in
       NavigationLink { MobileLibraryDestination(store: store, page: page) } label: {
